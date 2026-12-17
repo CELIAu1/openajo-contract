@@ -6,7 +6,8 @@ use soroban_sdk::token;
 use soroban_sdk::{panic_with_error, vec, Address, Env, Vec};
 
 use crate::errors::Error;
-use crate::types::{CircleStatus, DataKey, GlobalConfig};
+use crate::storage::DataKey;
+use crate::types::{CircleStatus, GlobalConfig};
 use crate::ReputationClient;
 
 /// Settle a due cycle, optionally rewarding `keeper` from slashed funds.

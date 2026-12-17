@@ -22,8 +22,9 @@ use errors::Error;
 use soroban_sdk::{
     contract, contractclient, contractimpl, panic_with_error, token, vec, Address, BytesN, Env, String, Vec,
 };
+use storage::DataKey;
 use ttl_helpers::{extend_instance, extend_persistent};
-use types::{Circle, CircleParams, CircleStatus, DataKey, GlobalConfig, MemberState};
+use types::{Circle, CircleParams, CircleStatus, GlobalConfig, MemberState};
 
 /// Maximum number of circles returned by `get_circles` per call.
 pub const MAX_PAGE_SIZE: u32 = 50;

@@ -1,10 +1,31 @@
-//! Storage helpers for the circle contract.
+//! Storage keys and helpers for the circle contract.
 
-use soroban_sdk::{Env, Vec};
+use soroban_sdk::{contracttype, panic_with_error, Address, Env, Vec};
 use ttl_helpers::extend_persistent;
 
 use crate::errors::Error;
-use crate::types::{Circle, DataKey, GlobalConfig, MemberState};
+use crate::types::{Circle, GlobalConfig, MemberState};
+
+#[contracttype]
+#[derive(Clone)]
+pub enum DataKey {
+    /// GlobalConfig — instance storage.
+    Config,
+    /// u32 total circles ever created — instance storage.
+    Count,
+    /// Circle by id — persistent storage.
+    Circle(u32),
+    /// Vec<Address> members in join order — persistent storage.
+    Members(u32),
+    /// MemberState by (circle, address) — persistent storage.
+    Member(u32, Address),
+    /// bool contributed for (circle, cycle, address) — temporary storage.
+    Paid(u32, u32, Address),
+    /// u32 count of Open circles for a creator — persistent storage.
+    OpenCircles(Address),
+    /// Vec<Address> custom payout order set by creator — persistent storage.
+    PayoutOrder(u32),
+}
 
 /// Read the global config from instance storage.
 pub fn read_config(env: &Env) -> GlobalConfig {
@@ -78,5 +99,3 @@ pub fn write_payout_order(env: &Env, id: u32, order: &Vec<Address>) {
     env.storage().persistent().set(&key, order);
     extend_persistent(env, &key);
 }
-
-use soroban_sdk::{panic_with_error, Address};
