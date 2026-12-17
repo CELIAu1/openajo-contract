@@ -23,15 +23,6 @@ pub fn init(env: &Env, admin: &Address, reputation: &Address) {
     );
 }
 
-/// Emitted once when the contract is initialized, with the admin that took
-/// control and the reputation contract it reports to.
-pub fn init(env: &Env, admin: &Address, reputation: &Address) {
-    env.events().publish(
-        (symbol_short!("circle"), symbol_short!("init")),
-        (admin.clone(), reputation.clone()),
-    );
-}
-
 pub fn create(env: &Env, id: u32, creator: &Address) {
     env.events().publish(
         (symbol_short!("circle"), symbol_short!("create")),
@@ -77,6 +68,16 @@ pub fn defaulted(env: &Env, id: u32, member: &Address) {
     env.events().publish(
         (symbol_short!("circle"), symbol_short!("default")),
         (id, member.clone()),
+    );
+}
+
+/// Emitted when `settle_cycle` exits a member who reached the circle's
+/// `max_misses`, with the deposit returned to them. Distinct from the
+/// creator's `remove` and from `default`.
+pub fn exited(env: &Env, id: u32, member: &Address, refund: i128) {
+    env.events().publish(
+        (symbol_short!("circle"), symbol_short!("exited")),
+        (id, member.clone(), refund),
     );
 }
 
