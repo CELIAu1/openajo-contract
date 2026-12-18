@@ -23,15 +23,6 @@ pub fn init(env: &Env, admin: &Address, reputation: &Address) {
     );
 }
 
-/// Emitted once when the contract is initialized, with the admin that took
-/// control and the reputation contract it reports to.
-pub fn init(env: &Env, admin: &Address, reputation: &Address) {
-    env.events().publish(
-        (symbol_short!("circle"), symbol_short!("init")),
-        (admin.clone(), reputation.clone()),
-    );
-}
-
 pub fn create(env: &Env, id: u32, creator: &Address) {
     env.events().publish(
         (symbol_short!("circle"), symbol_short!("create")),
@@ -77,6 +68,16 @@ pub fn defaulted(env: &Env, id: u32, member: &Address) {
     env.events().publish(
         (symbol_short!("circle"), symbol_short!("default")),
         (id, member.clone()),
+    );
+}
+
+/// Emitted when `settle_cycle` exits a member who reached the circle's
+/// `max_misses`, with the deposit returned to them. Distinct from the
+/// creator's `remove` and from `default`.
+pub fn exited(env: &Env, id: u32, member: &Address, refund: i128) {
+    env.events().publish(
+        (symbol_short!("circle"), symbol_short!("exited")),
+        (id, member.clone(), refund),
     );
 }
 
@@ -131,4 +132,30 @@ pub fn keeper_reward(env: &Env, id: u32, keeper: &Address, amount: i128) {
 pub fn order_set(env: &Env, id: u32) {
     env.events()
         .publish((symbol_short!("circle"), symbol_short!("orderset")), id);
+}
+
+/// Emitted when the admin adds (`allowed = true`) or removes
+/// (`allowed = false`) a token from the allow-list (#260).
+pub fn token_allowed(env: &Env, token: &Address, allowed: bool) {
+    env.events().publish(
+        (symbol_short!("circle"), symbol_short!("tokallow")),
+        (token.clone(), allowed),
+    );
+}
+
+/// Emitted when the admin enables or disables allow-list enforcement (#260).
+pub fn allowlist_set(env: &Env, enabled: bool) {
+    env.events().publish(
+        (symbol_short!("circle"), symbol_short!("allowset")),
+        enabled,
+    );
+}
+
+/// Emitted when the admin resets the cumulative fee counter, with the
+/// recipient fees are streamed to and the total that was acknowledged (#261).
+pub fn fees_withdrawn(env: &Env, recipient: &Address, amount: i128) {
+    env.events().publish(
+        (symbol_short!("circle"), symbol_short!("feewdraw")),
+        (recipient.clone(), amount),
+    );
 }

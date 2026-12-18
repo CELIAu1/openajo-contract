@@ -21,10 +21,22 @@ pub enum DataKey {
     Member(u32, Address),
     /// bool contributed for (circle, cycle, address) — temporary storage.
     Paid(u32, u32, Address),
+    /// Re-entrancy guard: set while settle_due_cycle is executing for this
+    /// circle — instance storage.
+    Settling(u32),
     /// u32 count of Open circles for a creator — persistent storage.
     OpenCircles(Address),
     /// Vec<Address> custom payout order set by creator — persistent storage.
     PayoutOrder(u32),
+    /// i128 cumulative protocol fees transferred to the fee recipient across
+    /// all settlements, reset on admin withdrawal (#261) — instance storage.
+    TotalFees,
+    /// bool: whether the token allow-list is enforced on create (#260).
+    /// Instance storage.
+    AllowlistEnabled,
+    /// bool marker: a token address permitted when the allow-list is enabled
+    /// (#260) — persistent storage.
+    TokenAllowed(Address),
 }
 
 /// Read the global config from instance storage.

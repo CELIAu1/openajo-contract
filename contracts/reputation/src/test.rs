@@ -400,8 +400,7 @@ fn reading_a_record_refreshes_its_long_ttl() {
     client.report_completion(&reporter, &member, &1);
 
     let key = crate::types::DataKey::RepV2(member.clone());
-    let initial_ttl =
-        env.as_contract(&client.address, || env.storage().persistent().get_ttl(&key));
+    let initial_ttl = env.as_contract(&client.address, || env.storage().persistent().get_ttl(&key));
     assert!(
         initial_ttl >= ttl_helpers::LONG_TTL_EXTEND,
         "record should start with the long TTL, got {initial_ttl}"
@@ -410,13 +409,11 @@ fn reading_a_record_refreshes_its_long_ttl() {
 
     env.ledger()
         .with_mut(|l| l.sequence_number = original_expiry - 1);
-    let remaining =
-        env.as_contract(&client.address, || env.storage().persistent().get_ttl(&key));
+    let remaining = env.as_contract(&client.address, || env.storage().persistent().get_ttl(&key));
     assert_eq!(remaining, 1);
     assert_eq!(client.get_reputation(&member).completed, 1);
 
-    let refreshed =
-        env.as_contract(&client.address, || env.storage().persistent().get_ttl(&key));
+    let refreshed = env.as_contract(&client.address, || env.storage().persistent().get_ttl(&key));
     assert!(
         refreshed >= ttl_helpers::LONG_TTL_EXTEND,
         "read should refresh to the long window, got {refreshed}"
@@ -448,9 +445,12 @@ fn get_reputations_preserves_order_and_fills_unknowns_with_zero() {
     let members = vec![&env, a.clone(), b.clone(), c.clone()];
     let result = client.get_reputations(&members);
 
-    assert_eq!(result.get(0).unwrap(), Reputation { completed: 2, defaulted: 0 });
-    assert_eq!(result.get(1).unwrap(), Reputation { completed: 0, defaulted: 1 });
-    assert_eq!(result.get(2).unwrap(), Reputation { completed: 0, defaulted: 0 });
+    let rep = result.get(0).unwrap();
+    assert_eq!((rep.completed, rep.defaulted), (2, 0));
+    let rep = result.get(1).unwrap();
+    assert_eq!((rep.completed, rep.defaulted), (0, 1));
+    let rep = result.get(2).unwrap();
+    assert_eq!((rep.completed, rep.defaulted), (0, 0));
 }
 
 #[test]
@@ -629,7 +629,10 @@ fn latest_timestamp_overwrites_earlier_one() {
     env.ledger().with_mut(|l| l.timestamp = 2_000);
     client.report_completion(&reporter, &member, &CTX);
 
-    assert_eq!(client.get_reputation(&member).last_completed_at, Some(2_000));
+    assert_eq!(
+        client.get_reputation(&member).last_completed_at,
+        Some(2_000)
+    );
 }
 
 #[test]
@@ -795,4 +798,104 @@ fn unregistered_contract_address_accepted_as_reporter() {
     let (env, client, admin) = setup();
     let reporter = Address::generate(&env);
     assert!(client.try_set_reporter(&admin, &reporter, &true).is_ok());
+}
+
+// ---- get_score: 0–100 normalized completion ratio (#263) ------------------
+
+#[test]
+fn get_score_is_zero_without_history() {
+    let (env, client, _) = setup();
+    let stranger = Address::generate(&env);
+    assert_eq!(client.get_score(&stranger), 0);
+}
+
+#[test]
+fn get_score_scales_completion_ratio_to_0_100() {
+    let (env, client, admin) = setup();
+    let reporter = Address::generate(&env);
+    client.set_reporter(&admin, &reporter, &true);
+
+    // All completions -> 100.
+    let perfect = Address::generate(&env);
+    client.report_completion(&reporter, &perfect, &CTX);
+    client.report_completion(&reporter, &perfect, &CTX);
+    assert_eq!(client.get_score(&perfect), 100);
+
+    // 3 completed, 1 defaulted -> 75.
+    let mixed = Address::generate(&env);
+    client.report_completion(&reporter, &mixed, &CTX);
+    client.report_completion(&reporter, &mixed, &CTX);
+    client.report_completion(&reporter, &mixed, &CTX);
+    client.report_default(&reporter, &mixed, &CTX);
+    assert_eq!(client.get_score(&mixed), 75);
+
+    // All defaults -> 0.
+    let bad = Address::generate(&env);
+    client.report_default(&reporter, &bad, &CTX);
+    assert_eq!(client.get_score(&bad), 0);
+}
+
+// ---- Configurable record TTL (#262) ---------------------------------------
+
+#[test]
+fn record_ttl_defaults_to_the_long_window() {
+    let (env, client, admin) = setup();
+    let reporter = Address::generate(&env);
+    let member = Address::generate(&env);
+    client.set_reporter(&admin, &reporter, &true);
+
+    // No TTL configured: get_record_ttl is None and records use the long TTL.
+    assert_eq!(client.get_record_ttl(), None);
+    client.report_completion(&reporter, &member, &CTX);
+    let key = crate::types::DataKey::RepV2(member.clone());
+    let ttl = env.as_contract(&client.address, || env.storage().persistent().get_ttl(&key));
+    assert!(
+        ttl >= ttl_helpers::LONG_TTL_EXTEND,
+        "default record TTL should be the long window, got {ttl}"
+    );
+}
+
+#[test]
+fn configured_short_ttl_is_applied_and_record_expires() {
+    let (env, client, admin) = setup();
+    // A low storage floor so the short configured TTL actually governs.
+    env.ledger().with_mut(|l| {
+        l.min_persistent_entry_ttl = 1;
+        l.max_entry_ttl = 3_110_400;
+    });
+    let reporter = Address::generate(&env);
+    let member = Address::generate(&env);
+    client.set_reporter(&admin, &reporter, &true);
+
+    let short: u32 = 100_000;
+    client.set_record_ttl(&short);
+    assert_eq!(client.get_record_ttl(), Some(short));
+
+    let s0 = env.ledger().sequence();
+    client.report_completion(&reporter, &member, &CTX);
+    let key = crate::types::DataKey::RepV2(member.clone());
+    let ttl = env.as_contract(&client.address, || env.storage().persistent().get_ttl(&key));
+    assert_eq!(ttl, short, "record should use the configured short TTL");
+    assert!(
+        ttl < ttl_helpers::LONG_TTL_EXTEND,
+        "configured TTL should be far shorter than the default long window"
+    );
+
+    // The record now lives only `short` ledgers: one ledger before its expiry
+    // its remaining TTL has wound down to 1, so it will be archived on-network
+    // shortly after (the default long window would still have ~3M ledgers left).
+    env.ledger()
+        .with_mut(|l| l.sequence_number = s0 + short - 1);
+    let remaining = env.as_contract(&client.address, || env.storage().persistent().get_ttl(&key));
+    assert_eq!(remaining, 1, "record is one ledger from expiry");
+}
+
+#[test]
+fn set_record_ttl_requires_admin_auth() {
+    let (env, client, admin) = setup();
+    client.set_record_ttl(&500_000);
+    // The authorized invocation is attributed to the admin.
+    let auths = env.auths();
+    assert_eq!(auths.len(), 1);
+    assert_eq!(auths[0].0, admin);
 }
